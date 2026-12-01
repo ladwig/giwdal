@@ -226,6 +226,35 @@ function scene(t) {
       tip && r.head ? lerp([.3, .2, .12], [.9, .93, 1], snow * .7) : mul(at(REED, s + hash(r.x, 64) - .5), .7 + .5 * hash(r.x, k)), 1);
   }
 
+  // late summer, a fox: it comes in from the left, slips behind the tree, wanders forward onto the meadow, stops and
+  // turns its head to look at us for a moment, then walks on out of the picture on the right. Its legs step with the
+  // ground it covers, so it never slides.
+  {
+    const PATH = [[.12, -20, 135], [.30, 22, 136], [.40, 52, 138], [.50, 66, 147], [.72, 66, 147], [.85, 96, 150], [.99, 128, 156]]; // [season clock, x, feet row]
+    if (s > PATH[0][0] && s < PATH[PATH.length - 1][0]) {
+      let k = 0; while (s > PATH[k + 1][0]) k++;
+      const [s0, x0, y0p] = PATH[k], [s1, x1, y1p] = PATH[k + 1], f = (s - s0) / (s1 - s0);
+      const fx = Math.round(x0 + (x1 - x0) * f), feet = Math.round(y0p + (y1p - y0p) * f);
+      const walking = s < .50 || s >= .72, sitting = s >= .52 && s < .70; // stops, sits down to look at us, gets up, walks on
+      const step = Math.floor((fx + feet) / 2.2) % 2;
+      const flip = r => [...r].reverse().join('');                            // facing right
+      const BODY = [ // O fur, D dark fur, W white, K black
+        '.D.D..............', '.OOO..............', 'KOOOO.............', '.WOOOOOOOOOOOO....',
+        '..WWOOOOOOOOOOODD.', '...WOOOOOOOOOODDDW'].map(flip);
+      const SIT = [ // sitting upright, head turned towards us, tail curled round on the ground
+        'D...D.......', 'OOOOO.......', 'OKOKO.......', 'WOKOW.......', '.WWWOOO.....',
+        '.WWOOOOOO...', '.WOOOOOOOO..', '.O.OOOOOOODD', '.K.KKOOOODDW'].map(flip);
+      const LEGS = (!walking ? ['...O.O......O.O...', '...K.K......K.K...']
+        : step ? ['..O...O....O...O..', '..K...K....K...K..'] : ['....OO......OO....', '....KK......KK....']).map(flip);
+      const COL = { O: [.64, .27, .07], D: [.34, .12, .04], W: [.78, .74, .66], K: [.05, .04, .03] }; // deep russet, so it stands out from the meadow
+      const rows = sitting ? SIT : [...BODY, ...LEGS], top = feet - rows.length + 1;
+      const ox = sitting ? 6 : 0; // sitting, its head and front paws stay where they were
+      const seen = (x, y) => x >= 0 && x < W && y < H && !wood[y * W + x];    // the trunk hides it
+      for (let x = 2; x < 16; x++) if (seen(fx + x, feet + 1)) { const q = ((feet + 1) * W + fx + x) * 3; for (let ch = 0; ch < 3; ch++) img[q + ch] *= .6; } // its shadow
+      rows.forEach((r, ry) => { for (let rx = 0; rx < r.length; rx++) if (COL[r[rx]] && seen(fx + ox + rx, top + ry)) dab(fx + ox + rx, top + ry, COL[r[rx]], 1); });
+    }
+  }
+
   // a small flock crossing twice a year-loop; gone for the winter
   const birds = 1 - ramp(s, 1.6, 2.0) + ramp(s, 3.1, 3.4);
   for (let n = 0; n < 5; n++) {
