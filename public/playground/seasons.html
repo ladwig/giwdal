@@ -226,38 +226,62 @@ function scene(t) {
       tip && r.head ? lerp([.3, .2, .12], [.9, .93, 1], snow * .7) : mul(at(REED, s + hash(r.x, 64) - .5), .7 + .5 * hash(r.x, k)), 1);
   }
 
-  // late summer, a fox: it comes in from the left, slips behind the tree, wanders forward onto the meadow, stops and
-  // turns its head to look at us for a moment, then walks on out of the picture on the right. Its legs step with the
-  // ground it covers, so it never slides.
+  // a fox: in late summer it comes in from the left, slips behind the tree and wanders onto the meadow, then sits down
+  // to look at us. It stays there through the autumn while the leaves come down around it. When the snow has come it
+  // gets up and walks off to the right, leaving its prints in the snow and a bare patch where it sat; new snow slowly
+  // fills them in. Its legs step with the ground it covers, so it never slides.
   {
-    const PATH = [[.12, -20, 135], [.30, 22, 136], [.40, 52, 138], [.50, 66, 147], [.72, 66, 147], [.85, 96, 150], [.99, 128, 156]]; // [season clock, x, feet row]
+    const SIT_AT = .52, UP_AT = 2.33;                                          // sits down / gets up, on the season clock
+    const PATH = [[.12, -20, 135], [.30, 22, 136], [.40, 52, 138], [.50, 66, 147], [2.35, 66, 147], [2.52, 96, 150], [2.7, 128, 156]]; // [season clock, x, feet row]
+    const at = q => { // where the fox is at season clock q
+      let k = 0; while (k < PATH.length - 2 && q > PATH[k + 1][0]) k++;
+      const [s0, x0, y0p] = PATH[k], [s1, x1, y1p] = PATH[k + 1], f = clamp((q - s0) / (s1 - s0));
+      return [Math.round(x0 + (x1 - x0) * f), Math.round(y0p + (y1p - y0p) * f)];
+    };
+    const flip = r => [...r].reverse().join('');                              // facing right
+    const SIT = [ // sitting upright, head turned towards us, tail curled round on the ground
+      'D...D.......', 'OOOOO.......', 'OKOKO.......', 'WOKOW.......', '.WWWOOO.....',
+      '.WWOOOOOO...', '.WOOOOOOOO..', '.O.OOOOOOODD', '.K.KKOOOODDW'].map(flip);
+    const seen = (x, y) => x >= 0 && x < W && y >= 0 && y < H && !wood[y * W + x]; // the trunk hides it
+    const OX = 6;                                                             // sitting, its head and front paws stay where they were
+
+    // after it has gone: the bare patch where it sat, and the line of prints, each filling with snow on its own
+    if (s > UP_AT && s < 3.3) {
+      const [sx, sf] = at(UP_AT);
+      SIT.forEach((r, ry) => { for (let rx = 0; rx < r.length; rx++) {
+        const x = sx + OX + rx, y = sf - SIT.length + 1 + ry;
+        if (ry >= SIT.length - 3 && r[rx] !== '.' && seen(x, y) && snowOn(y * W + x) && s < UP_AT + .25 + .3 * hash(x, y + 5))
+          img.set(lerp([img[(y * W + x) * 3], img[(y * W + x) * 3 + 1], img[(y * W + x) * 3 + 2]], [.3, .34, .22], .75), (y * W + x) * 3);
+      } });
+      for (let q = UP_AT + .01, n = 0; q < Math.min(s, 2.7); q += .006, n++) { // a print every step it took
+        const [px, pf] = at(q), x = px + 13 - (n % 2) * 9, y = pf + 1 - (n % 4 < 2 ? 0 : 1);
+        if (s > q + .22 + .35 * hash(n, 61)) continue;
+        for (const dx of [0, 1]) if (seen(x + dx, y) && snowOn(y * W + x + dx)) img.set([.3, .36, .52], (y * W + x + dx) * 3); // a blue-shadowed dent
+      }
+    }
+
     if (s > PATH[0][0] && s < PATH[PATH.length - 1][0]) {
-      let k = 0; while (s > PATH[k + 1][0]) k++;
-      const [s0, x0, y0p] = PATH[k], [s1, x1, y1p] = PATH[k + 1], f = (s - s0) / (s1 - s0);
-      const fx = Math.round(x0 + (x1 - x0) * f), feet = Math.round(y0p + (y1p - y0p) * f);
-      const walking = s < .50 || s >= .72, sitting = s >= .52 && s < .70; // stops, sits down to look at us, gets up, walks on
+      const [fx, feet] = at(s);
+      const walking = s < .50 || s >= 2.35, sitting = s >= SIT_AT && s < UP_AT;  // stops, sits down, gets up, walks on
       const step = Math.floor((fx + feet) / 2.2) % 2;
-      const flip = r => [...r].reverse().join('');                            // facing right
       const BODY = [ // O fur, D dark fur, W white, K black
         '.D.D..............', '.OOO..............', 'KOOOO.............', '.WOOOOOOOOOOOO....',
         '..WWOOOOOOOOOOODD.', '...WOOOOOOOOOODDDW'].map(flip);
-      const SIT = [ // sitting upright, head turned towards us, tail curled round on the ground
-        'D...D.......', 'OOOOO.......', 'OKOKO.......', 'WOKOW.......', '.WWWOOO.....',
-        '.WWOOOOOO...', '.WOOOOOOOO..', '.O.OOOOOOODD', '.K.KKOOOODDW'].map(flip);
       const LEGS = (!walking ? ['...O.O......O.O...', '...K.K......K.K...']
         : step ? ['..O...O....O...O..', '..K...K....K...K..'] : ['....OO......OO....', '....KK......KK....']).map(flip);
       const COL = { O: [.64, .27, .07], D: [.34, .12, .04], W: [.78, .74, .66], K: [.05, .04, .03] }; // deep russet, so it stands out from the meadow
-      const rows = sitting ? SIT : [...BODY, ...LEGS], top = feet - rows.length + 1;
-      const ox = sitting ? 6 : 0; // sitting, its head and front paws stay where they were
-      const seen = (x, y) => x >= 0 && x < W && y < H && !wood[y * W + x];    // the trunk hides it
+      const rows = sitting ? SIT : [...BODY, ...LEGS], top = feet - rows.length + 1, ox = sitting ? OX : 0;
       for (let x = 2; x < 16; x++) if (seen(fx + x, feet + 1)) { const q = ((feet + 1) * W + fx + x) * 3; for (let ch = 0; ch < 3; ch++) img[q + ch] *= .6; } // its shadow
-      rows.forEach((r, ry) => { for (let rx = 0; rx < r.length; rx++) if (COL[r[rx]] && seen(fx + ox + rx, top + ry)) dab(fx + ox + rx, top + ry, COL[r[rx]], 1); });
+      rows.forEach((r, ry) => { for (let rx = 0; rx < r.length; rx++) {
+        if (!COL[r[rx]] || !seen(fx + ox + rx, top + ry)) continue;
+        const onTop = ry === 0 || !COL[rows[ry - 1][rx]];                     // snow settles on its head and back while it sits
+        dab(fx + ox + rx, top + ry, sitting && onTop && snow * 1.4 > .3 + hash(rx, ry + 40) ? [.9, .93, 1] : COL[r[rx]], 1);
+      } });
     }
   }
 
-  // a small flock crossing the sky at set moments: early autumn (just after the fox has gone) and twice in spring;
-  // never while the fox is about, and gone for the winter
-  const FLIGHTS = [1.05, 3.2, 3.55], FLY = .4;                               // start on the season clock, crossing time
+  // a small flock crossing the sky at set moments in spring, after the fox has gone; none in summer to winter
+  const FLIGHTS = [3.0, 3.3, 3.6], FLY = .4;                               // start on the season clock, crossing time
   const fl = FLIGHTS.find(f => s >= f && s < f + FLY);
   for (let n = 0; fl !== undefined && n < 5; n++) {
     const bx = (s - fl) / FLY * (W + 70) - 30 - Math.abs(n - 2) * 9;
@@ -287,13 +311,17 @@ function scene(t) {
 canvas.onclick = null; canvas.style.cursor = 'default'; // dots only here: no click to switch to glyphs
 run(scene);
 
-// background music: try to start right away; if the browser refuses sound before a click, the first click starts it
-// instead (later clicks switch dots/glyphs)
+// background music: try to start right away; if the browser refuses sound before a tap, the first tap starts it.
+// iPhones don't send 'click' for a tap on a plain canvas, so listen for the touch itself too.
 const music = document.getElementById('music'), hint = document.getElementById('hint');
 hint.hidden = true;
 music.play().catch(() => {
-  hint.hidden = false;
-  addEventListener('click', e => { e.stopPropagation(); music.play(); hint.hidden = true; }, { capture: true, once: true });
+  hint.hidden = false; hint.textContent = 'tap for music';
+  const start = () => music.play().then(() => {
+    hint.hidden = true;
+    for (const ev of ['touchend', 'click', 'keydown']) removeEventListener(ev, start, true);
+  }).catch(() => {});
+  for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, start, true);
 });
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm') music.muted = !music.muted; });
 </script>
